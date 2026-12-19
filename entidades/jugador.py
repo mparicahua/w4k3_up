@@ -81,7 +81,7 @@ class Jugador(pygame.sprite.Sprite):
                         self.animaciones["dasheando"]["seleccionado"] = False
                         self.animaciones["muriendo"]["seleccionado"] = False
                 if self.dash_disponible == False:
-                    self.imagen = self.animaciones["dasheando"]["frames"][self.animaciones["saltando"]["frameIndex"]]
+                    self.imagen = self.animaciones["dasheando"]["frames"][self.animaciones["dasheando"]["frameIndex"]]
                     self.animaciones["saltando"]["seleccionado"] = False
                     self.animaciones["corriendo"]["seleccionado"] = False
                     self.animaciones["parado"]["seleccionado"] = False
@@ -123,6 +123,10 @@ class Jugador(pygame.sprite.Sprite):
             self.velocidad_y += 0.5 
             if self.velocidad_y > 10: 
                 self.velocidad_y = 10
+            # Si cae de una plataforma sin saltar, cuenta como en el aire:
+            # asi no puede hacer un salto normal en pleno vuelo
+            if self.velocidad_y > 1.5:
+                self.saltando = True
 
     def saltar(self):
         if self.estoy_vivo and not self.pausado:
@@ -157,6 +161,8 @@ class Jugador(pygame.sprite.Sprite):
             self.velocidad_x = 0
     def respawnear (self,x,y):
         self.estoy_vivo = True
+        self.velocidad_x = 0
+        self.velocidad_y = 0
         self.imagen = self.animaciones["saltando"]["frames"][self.animaciones["saltando"]["frameIndex"]]
         self.rect.x = x
         self.rect.y = y

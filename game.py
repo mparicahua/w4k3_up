@@ -13,6 +13,7 @@ class Game:
     def __init__(self):
         pygame.init()
         self.screen = pygame.display.set_mode((WIDTH, HEIGHT))
+        pygame.display.set_caption("Wake Up")
         self.clock = pygame.time.Clock()
         self.running = True
         self.estado_actual_pantalla = PANTALLA_PRESENTACION
@@ -31,7 +32,7 @@ class Game:
         self.juego_pausado = False
         self.juego_terminado = False
     def check_colicion_horizontal(self):
-        if not self.juego_pausado or not self.juego_terminado :
+        if not self.juego_pausado and not self.juego_terminado :
             self.jugador.rect.x += self.jugador.velocidad_x
         lista_coliciones_plataformas_verticales = pygame.sprite.spritecollide(self.jugador, self.plataformas, False)
         for plataforma in lista_coliciones_plataformas_verticales:
@@ -43,7 +44,7 @@ class Game:
                 self.jugador.rect.left = plataforma.rect.right
             self.jugador.velocidad_x = 0
     def check_colicion_vertical(self):
-        if not self.juego_pausado or  not self.juego_terminado :
+        if not self.juego_pausado and not self.juego_terminado :
             self.jugador.rect.y += self.jugador.velocidad_y
         lista_coliciones_plataformas_horizontales = pygame.sprite.spritecollide(self.jugador, self.plataformas, False)
         for plataforma in lista_coliciones_plataformas_horizontales:
@@ -90,6 +91,12 @@ class Game:
         self.inicializar_items_menu()
         self.inicializar_pausa_menu()
         self.inicializar_bg()
+        self.inicializar_imagenes_interfaz()
+    def inicializar_imagenes_interfaz(self):
+        # Se cargan una sola vez; antes se leian del disco en cada frame
+        fondo_menu = pygame.image.load("assets/imagenes/portada/Facing_Straight.png").convert_alpha()
+        self.fondo_menu = pygame.transform.scale(fondo_menu,(HEIGHT,HEIGHT))
+        self.imagen_alma_hud = pygame.image.load("assets/imagenes/alma/tile0.png").convert_alpha()
     def inicializar_items_menu(self):
         items = [
             ["Nuevo Juego", (self.screen.get_width() - 200, self.screen.get_height()/2 ), self.comenzar_juego],
@@ -155,6 +162,8 @@ class Game:
             self.jugador.pausado = True
             self.juego_terminado = True
             self.jugador.velocidad_y = 0
+    def mostrando_menu_pausa(self):
+        return not self.jugador.estoy_vivo or self.juego_pausado or self.juego_terminado
     def activar_pausa_juego(self):
         self.juego_pausado = not self.juego_pausado
         if self.juego_pausado:
@@ -165,7 +174,8 @@ class Game:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
-            if event.type == pygame.KEYDOWN:
+            en_juego = self.estado_actual_pantalla == PANTALLA_JUEGO
+            if en_juego and event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_SPACE:
                     self.jugador.saltar()
                 if event.key == pygame.K_z:
@@ -184,9 +194,9 @@ class Game:
                     self.jugador.respawnear(self.punto_guardado[0],self.punto_guardado[1])
                 if event.key == pygame.K_F12:  
                     self.activar_inspeccionador()
-                if event.key == pygame.K_ESCAPE:  
+                if event.key == pygame.K_ESCAPE and self.jugador.estoy_vivo and not self.juego_terminado:
                     self.activar_pausa_juego()
-            if event.type == pygame.KEYUP:
+            if en_juego and event.type == pygame.KEYUP:
                 if event.key == pygame.K_LEFT or event.key == pygame.K_RIGHT:
                     self.jugador.detenerse()
             if self.estado_actual_pantalla == PANTALLA_PRESENTACION:
@@ -195,25 +205,26 @@ class Game:
             elif self.estado_actual_pantalla == PANTALLA_MENU:
                 for item in self.menu_items:
                     item.manejar_evento(event)       
-            elif self.estado_actual_pantalla == PANTALLA_JUEGO:
+            elif self.estado_actual_pantalla == PANTALLA_JUEGO and self.mostrando_menu_pausa():
+                # Antes los botones de pausa respondian a clics aunque no se vieran
                 for item in self.pausa_items:
                     item.manejar_evento(event)    
+        if self.estado_actual_pantalla != PANTALLA_JUEGO:
+            return
         keys = pygame.key.get_pressed()
         
         if keys[pygame.K_LEFT]:
-            if not self.juego_pausado or not self.juego_terminado :
-                self.scroll += (self.jugador.velocidad_x)/4 if self.scroll >= 0 else  0
             self.jugador.moverIzquierda()
 
         if keys[pygame.K_RIGHT]:
-            if not self.juego_pausado or not self.juego_terminado :
-                self.scroll += (self.jugador.velocidad_x)/4 if self.scroll >= 0 else  0
             self.jugador.moverDerecha()
     def update(self):
         if self.estado_actual_pantalla == PANTALLA_JUEGO:
             self.todos_sprites.update()
             self.camara.update(self.jugador)
-        self.complete_nivel()
+            # El fondo se mueve con la camara (parallax), no con las teclas
+            self.scroll = max(0, self.camara.x / 4)
+            self.complete_nivel()
 
     def render(self):
         titulo_presentacion = GOTHIC_BIG.render("Wake Up", True, DARK_RED)
@@ -228,9 +239,7 @@ class Game:
             self.screen.blit(mensaje_presentacion, mensaje_presentacion_posicion)
         elif self.estado_actual_pantalla == PANTALLA_MENU:
             self.screen.fill((52, 73, 94))
-            fondo_menu = pygame.image.load("assets/imagenes/portada/Facing_Straight.png")
-            fondo_menu = pygame.transform.scale(fondo_menu,(HEIGHT,HEIGHT))
-            self.screen.blit(fondo_menu,(0,0))
+            self.screen.blit(self.fondo_menu,(0,0))
             for item in self.menu_items:
                 item.dibujar(self.screen)
         elif self.estado_actual_pantalla == PANTALLA_JUEGO:
@@ -239,7 +248,11 @@ class Game:
 
             
             self.mundo_diseño.dibujar_bg(self.screen,self.scroll )
+            vista = pygame.Rect(self.camara.x, self.camara.y, WIDTH, HEIGHT)
             for sprite in self.todos_sprites:
+                # Solo se dibuja lo que esta en pantalla (el mapa tiene mas de 5000 tiles)
+                if not sprite.rect.colliderect(vista):
+                    continue
                 #coregir bug visual de volver quitar seguimiento x o y
                 #sprite.rect.x = sprite.rect.x - self.camara.x
                 #sprite.rect.y = sprite.rect.y - self.camara.y
@@ -261,7 +274,7 @@ class Game:
             self.mostrar_datos()     
     def mostrar_datos(self):
         #Mostrar almas 
-        imagen = pygame.image.load("assets/imagenes/alma/tile0.png")
+        imagen = self.imagen_alma_hud
         for i in range(self.jugador.cantidad_almas):
             self.screen.blit(imagen,( 10  * (i + 1), HEIGHT - 100) )
         pos_texto = FUENTE_PEQUENIA.render(f"Almas :", True, (100, 100, 100))
@@ -334,9 +347,10 @@ class Game:
         while self.running:
             self.handle_events()
             self.update()
-            self.check_colicion_horizontal()
-            self.check_colicion_vertical()
-            self.check_colicion_almas()
+            if self.estado_actual_pantalla == PANTALLA_JUEGO:
+                self.check_colicion_horizontal()
+                self.check_colicion_vertical()
+                self.check_colicion_almas()
             self.render()
             self.clock.tick(FPS)
             pygame.display.flip()  
